@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PlakarKorp/kloset/connectors"
+	integration "github.com/PlakarKorp/integration-sdk"
 )
 
 const DumpTimeFormat = "2006_01_02-15_04_05"
@@ -38,7 +38,7 @@ func (c *Client) BackupLXCStream(ctx context.Context, vmid int) (string, io.Read
 	args := []string{strconv.Itoa(vmid), "--stdout", "--mode", c.cfg.BackupMode, "--compress", "0"}
 	archiveName := fmt.Sprintf("vzdump-lxc-%d-%s.tar", vmid, time.Now().Format(DumpTimeFormat))
 
-	return archiveName, connectors.NewLazyReader(func() (io.ReadCloser, error) {
+	return archiveName, integration.NewLazyReader(func() (io.ReadCloser, error) {
 		return c.startVzdump(ctx, args)
 	})
 }

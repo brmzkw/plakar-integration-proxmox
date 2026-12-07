@@ -23,8 +23,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PlakarKorp/kloset/connectors"
-	"github.com/PlakarKorp/kloset/objects"
+	integration "github.com/PlakarKorp/integration-sdk"
 )
 
 func TestIsMissingVMError(t *testing.T) {
@@ -61,16 +60,16 @@ func TestUniqueSMBIOS(t *testing.T) {
 	}
 }
 
-func fileRecord(pathname, content string) *connectors.Record {
-	return &connectors.Record{
+func fileRecord(pathname, content string) *integration.Record {
+	return &integration.Record{
 		Pathname: pathname,
-		FileInfo: objects.FileInfo{Lmode: 0600, Lsize: int64(len(content))},
+		FileInfo: integration.FileInfo{Lmode: 0600, Lsize: int64(len(content))},
 		Reader:   io.NopCloser(strings.NewReader(content)),
 	}
 }
 
 func TestProviderRunLegacyRequiresVMID(t *testing.T) {
-	results := make(chan *connectors.Result, 1)
+	results := make(chan *integration.Result, 1)
 	run := &providerRun{p: &ProxmoxExporter{}, ctx: context.Background(), results: results}
 
 	run.handle(fileRecord("/qemu/100_a/manifest.json", "{}"))
@@ -98,7 +97,7 @@ func TestIsLegacyPath(t *testing.T) {
 }
 
 func TestProviderRunSkipsOtherVMs(t *testing.T) {
-	results := make(chan *connectors.Result, 10)
+	results := make(chan *integration.Result, 10)
 	run := &providerRun{p: &ProxmoxExporter{restoreOpts: restoreOptions{vmid: 200}}, ctx: context.Background(), results: results}
 	dir := "/qemu/100_a/"
 
@@ -120,7 +119,7 @@ func TestProviderRunSkipsOtherVMs(t *testing.T) {
 }
 
 func TestProviderRunDiskBeforeManifest(t *testing.T) {
-	results := make(chan *connectors.Result, 1)
+	results := make(chan *integration.Result, 1)
 	run := &providerRun{p: &ProxmoxExporter{restoreOpts: restoreOptions{vmid: 100}}, ctx: context.Background(), results: results}
 
 	run.handle(fileRecord("/qemu/100_a/vm-drive-scsi0.raw", "disk"))
@@ -130,7 +129,7 @@ func TestProviderRunDiskBeforeManifest(t *testing.T) {
 }
 
 func TestProviderRunNewLayoutDiskBeforeManifest(t *testing.T) {
-	results := make(chan *connectors.Result, 1)
+	results := make(chan *integration.Result, 1)
 	run := &providerRun{p: &ProxmoxExporter{}, ctx: context.Background(), results: results}
 
 	run.handle(fileRecord("/vm-drive-scsi0.raw", "disk"))

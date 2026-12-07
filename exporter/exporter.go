@@ -28,9 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PlakarKorp/kloset/connectors"
-	"github.com/PlakarKorp/kloset/connectors/exporter"
-	"github.com/PlakarKorp/kloset/location"
+	integration "github.com/PlakarKorp/integration-sdk"
+	"github.com/PlakarKorp/integration-sdk/location"
 	"github.com/gillesdubois/plakar-integration-proxmox/internal/proxmox"
 	"github.com/google/uuid"
 )
@@ -48,7 +47,7 @@ type vmConfigSidecar struct {
 }
 
 type pendingRestore struct {
-	record   *connectors.Record
+	record   *integration.Record
 	vmType   string
 	vmid     int
 	dumpBase string
@@ -74,12 +73,12 @@ type restoreOptions struct {
 const protocolName = "proxmox+backup"
 
 func init() {
-	if err := exporter.Register(protocolName, 0, NewProxmoxExporter); err != nil {
+	if err := integration.RegisterExporter(protocolName, 0, NewProxmoxExporter); err != nil {
 		panic(err)
 	}
 }
 
-func NewProxmoxExporter(ctx context.Context, opts *connectors.Options, name string, config map[string]string) (exporter.Exporter, error) {
+func NewProxmoxExporter(ctx context.Context, opts *integration.Options, name string, config map[string]string) (integration.Exporter, error) {
 	cfg, err := proxmox.ParseConfig(config)
 	if err != nil {
 		return nil, err
@@ -122,7 +121,7 @@ func (p *ProxmoxExporter) preflight(ctx context.Context) error {
 	return p.client.CheckDumpDir(ctx)
 }
 
-func (p *ProxmoxExporter) Export(ctx context.Context, records <-chan *connectors.Record, results chan<- *connectors.Result) error {
+func (p *ProxmoxExporter) Export(ctx context.Context, _ map[string]string, records <-chan *integration.Record, results chan<- *integration.Result) error {
 	defer close(results)
 
 	defer p.temp.Sweep(ctx)
@@ -284,7 +283,7 @@ func isProviderFile(base string) bool {
 type providerRun struct {
 	p       *ProxmoxExporter
 	ctx     context.Context
-	results chan<- *connectors.Result
+	results chan<- *integration.Result
 	found   bool
 	legacy  bool
 	current *providerSession
@@ -292,12 +291,12 @@ type providerRun struct {
 
 type providerSession struct {
 	dir      string
-	manifest *connectors.Record
+	manifest *integration.Record
 	restore  *proxmox.ProviderRestore
 	err      error
 }
 
-func (r *providerRun) handle(record *connectors.Record) {
+func (r *providerRun) handle(record *integration.Record) {
 	dir, base := path.Split(record.Pathname)
 	if r.current != nil && r.current.dir != dir {
 		r.end()
@@ -339,7 +338,7 @@ func (r *providerRun) handle(record *connectors.Record) {
 	}
 }
 
-func (r *providerRun) start(dir string, record *connectors.Record) {
+func (r *providerRun) start(dir string, record *integration.Record) {
 	s := &providerSession{dir: dir}
 	r.current = s
 
@@ -419,7 +418,7 @@ func (p *ProxmoxExporter) Close(ctx context.Context) error {
 }
 
 // drainRecords fails every remaining record: the SDK blocks until all are consumed.
-func drainRecords(records <-chan *connectors.Record, results chan<- *connectors.Result, err error) {
+func drainRecords(records <-chan *integration.Record, results chan<- *integration.Result, err error) {
 	for record := range records {
 		results <- record.Error(err)
 	}
@@ -438,7 +437,7 @@ func (p *ProxmoxExporter) writeDump(ctx context.Context, dumpPath string, reader
 	return writer.Close()
 }
 
-func collectSidecar(record *connectors.Record, dumpBase, kind string, sidecars map[string]vmConfigSidecar, poolSidecars map[string]string) error {
+func collectSidecar(record *integration.Record, dumpBase, kind string, sidecars map[string]vmConfigSidecar, poolSidecars map[string]string) error {
 	if dumpBase == "" {
 		return fmt.Errorf("invalid %s sidecar filename: %s", kind, path.Base(record.Pathname))
 	}
@@ -877,7 +876,7 @@ func parseStatusValue(output string) string {
 	return ""
 }
 
-func readRecordBytes(record *connectors.Record) ([]byte, error) {
+func readRecordBytes(record *integration.Record) ([]byte, error) {
 	if record.Reader == nil {
 		return nil, fmt.Errorf("missing record reader for %s", record.Pathname)
 	}
@@ -897,7 +896,7 @@ func readRecordBytes(record *connectors.Record) ([]byte, error) {
 	return data, nil
 }
 
-func closeRecord(record *connectors.Record) error {
+func closeRecord(record *integration.Record) error {
 	if record.Reader == nil {
 		return nil
 	}
@@ -906,8 +905,8 @@ func closeRecord(record *connectors.Record) error {
 	return err
 }
 
-func resultFromRecord(record *connectors.Record, err error) *connectors.Result {
-	return &connectors.Result{
+func resultFromRecord(record *integration.Record, err error) *integration.Result {
+	return &integration.Result{
 		Record: *record,
 		Err:    err,
 	}

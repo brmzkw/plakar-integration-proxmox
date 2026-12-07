@@ -26,10 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PlakarKorp/kloset/connectors"
-	"github.com/PlakarKorp/kloset/connectors/importer"
-	"github.com/PlakarKorp/kloset/location"
-	"github.com/PlakarKorp/kloset/objects"
+	integration "github.com/PlakarKorp/integration-sdk"
+	"github.com/PlakarKorp/integration-sdk/location"
 	"github.com/gillesdubois/plakar-integration-proxmox/internal/proxmox"
 )
 
@@ -42,12 +40,12 @@ type ProxmoxImporter struct {
 const protocolName = "proxmox+backup"
 
 func init() {
-	if err := importer.Register(protocolName, 0, NewProxmoxImporter); err != nil {
+	if err := integration.RegisterImporter(protocolName, 0, NewProxmoxImporter); err != nil {
 		panic(err)
 	}
 }
 
-func NewProxmoxImporter(ctx context.Context, opts *connectors.Options, name string, config map[string]string) (importer.Importer, error) {
+func NewProxmoxImporter(ctx context.Context, opts *integration.Options, name string, config map[string]string) (integration.Importer, error) {
 	cfg, err := proxmox.ParseConfig(config)
 	if err != nil {
 		return nil, err
@@ -89,25 +87,25 @@ func (p *ProxmoxImporter) preflight(ctx context.Context) error {
 	return p.client.CheckNode(ctx)
 }
 
-func (p *ProxmoxImporter) Import(ctx context.Context, records chan<- *connectors.Record, _ <-chan *connectors.Result) error {
+func (p *ProxmoxImporter) Import(ctx context.Context, records chan<- *integration.Record, _ <-chan *integration.Result) (map[string]string, error) {
 	defer close(records)
 
 	if err := p.preflight(ctx); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := p.checkProvider(ctx); err != nil {
-		return err
+		return nil, err
 	}
 
-	return p.importVM(ctx, records, p.vmid)
+	return nil, p.importVM(ctx, records, p.vmid)
 }
 
 func (p *ProxmoxImporter) Close(ctx context.Context) error {
 	return p.client.Close()
 }
 
-func (p *ProxmoxImporter) importVM(ctx context.Context, records chan<- *connectors.Record, vmid int) error {
+func (p *ProxmoxImporter) importVM(ctx context.Context, records chan<- *integration.Record, vmid int) error {
 	vmType, err := p.client.VMType(ctx, vmid)
 	if err != nil {
 		return err
@@ -146,7 +144,7 @@ func (p *ProxmoxImporter) checkProvider(ctx context.Context) error {
 	return nil
 }
 
-func (p *ProxmoxImporter) importVMProvider(ctx context.Context, records chan<- *connectors.Record, vmid int) error {
+func (p *ProxmoxImporter) importVMProvider(ctx context.Context, records chan<- *integration.Record, vmid int) error {
 	pool, err := p.client.VMPool(ctx, vmid)
 	if err != nil {
 		return err
@@ -172,12 +170,12 @@ func (p *ProxmoxImporter) importVMProvider(ctx context.Context, records chan<- *
 	return nil
 }
 
-func (p *ProxmoxImporter) buildBackupRecord(ctx context.Context, vmid int) (*connectors.Record, string) {
+func (p *ProxmoxImporter) buildBackupRecord(ctx context.Context, vmid int) (*integration.Record, string) {
 	archiveName, reader := p.client.BackupLXCStream(ctx, vmid)
 
-	return &connectors.Record{
+	return &integration.Record{
 		Pathname: path.Join("/", archiveName),
-		FileInfo: objects.FileInfo{
+		FileInfo: integration.FileInfo{
 			Lname:    archiveName,
 			Lsize:    -1,
 			Lmode:    0600,
@@ -188,14 +186,14 @@ func (p *ProxmoxImporter) buildBackupRecord(ctx context.Context, vmid int) (*con
 	}, archiveName
 }
 
-func (p *ProxmoxImporter) emitSidecar(ctx context.Context, records chan<- *connectors.Record, name string, data []byte) error {
+func (p *ProxmoxImporter) emitSidecar(ctx context.Context, records chan<- *integration.Record, name string, data []byte) error {
 	return p.emitRecord(ctx, records, newRecord(path.Join("/", name), int64(len(data)), io.NopCloser(bytes.NewReader(data))))
 }
 
-func newRecord(pathname string, size int64, reader io.ReadCloser) *connectors.Record {
-	return &connectors.Record{
+func newRecord(pathname string, size int64, reader io.ReadCloser) *integration.Record {
+	return &integration.Record{
 		Pathname: pathname,
-		FileInfo: objects.FileInfo{
+		FileInfo: integration.FileInfo{
 			Lname:    path.Base(pathname),
 			Lsize:    size,
 			Lmode:    0600,
@@ -206,7 +204,7 @@ func newRecord(pathname string, size int64, reader io.ReadCloser) *connectors.Re
 	}
 }
 
-func (p *ProxmoxImporter) emitRecord(ctx context.Context, records chan<- *connectors.Record, record *connectors.Record) error {
+func (p *ProxmoxImporter) emitRecord(ctx context.Context, records chan<- *integration.Record, record *integration.Record) error {
 	select {
 	case <-ctx.Done():
 		_ = record.Close()
