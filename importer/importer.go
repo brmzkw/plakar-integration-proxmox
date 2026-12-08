@@ -21,6 +21,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"path"
 	"strconv"
 	"strings"
@@ -215,9 +216,11 @@ func (p *ProxmoxImporter) emitRecord(ctx context.Context, records chan<- *integr
 }
 
 func parseVMID(config map[string]string) (int, error) {
+	// The control plane keeps sending options a source was created with, so
+	// removed ones must not fail the backup.
 	for _, key := range []string{"pool", "all"} {
 		if _, ok := config[key]; ok {
-			return 0, fmt.Errorf("option %q is no longer supported: back up one VM/CT per snapshot with vmid", key)
+			log.Printf("option %q is no longer supported and is ignored: back up one VM/CT per snapshot with vmid", key)
 		}
 	}
 
